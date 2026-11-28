@@ -1,0 +1,1 @@
+{"id":"org.qar.fstest","name":"File system test","version":"1.0.0","entry":"main","capabilities":["console","storage"]}

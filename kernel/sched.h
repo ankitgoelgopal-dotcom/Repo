@@ -5,6 +5,9 @@
 void sched_init(void);
 #define CAP_NET 1u
 #define CAP_GUI 2u
+#define CAP_FS 4u          /* manifest "storage": file system access (own directory + /tmp) */
+#define CAP_FSALL 8u       /* manifest "fs.all": whole file system (system tools) */
+void *current_vfs(void); void current_vfs_set(void *p); const char *current_name(void);
 int  task_spawn_kernel(const char *name, void (*fn)(void));   /* ring-0 thread (not counted as an app) */
 int  task_spawn_user(const char *name, struct aspace *as, uint64_t entry, uint32_t caps);
 uint32_t current_caps(void);

@@ -117,4 +117,15 @@ if [ "$fail" -ne 0 ] && [ -n "${GITHUB_ACTIONS:-}" ]; then
   echo "::error title=QAR-OS boot test failed::$msg"
 fi
 
+# ---- FreeType: fonts parsed and rendered on the guest; checked against fontTools and against the same code built on the host ----
+"$(dirname "$0")/../tests/font_host.sh" > "$LOG.fonthost" 2>&1 || true
+if [ -s "$LOG.fonthost" ] && python3 "$(dirname "$0")/../tests/check_fonts.py" "$LOG.clean" "$LOG.fonthost" > "$LOG.fontcheck" 2>&1; then
+  echo "PASS: FreeType: $(tail -1 "$LOG.fontcheck") (DejaVu fonts; glyph ids, advances and bitmap boxes match fontTools; guest == host build)"
+else echo "FAIL: FreeType font tests"; tail -8 "$LOG.fontcheck" 2>/dev/null; fail=1; fi
+
+# ---- file system: VFS + RAM disk, per-app private directories, permissions, two processes sharing /tmp ----
+if grep -aq "FSTEST DONE pass=[0-9]* fail=0" "$LOG"; then echo "PASS: file system: $(grep -a 'FSTEST DONE' "$LOG" | tr -d '\r' | sed 's/FSTEST DONE //') (create/read/write/seek/truncate, 2.5 MB files, 60-file directories, rename, stdio, descriptor limit, permissions, sharing between processes)"
+else echo "FAIL: file system tests"; grep -a "^FS FAIL\|FSTEST" "$LOG" | tr -d '\r' | head; fail=1; fi
+grep -aq "FSTEST_B replied; private file access: denied" "$LOG" && echo "PASS: file system: a second process was denied access to another app's private directory" || { echo "FAIL: cross-app file access was not denied"; fail=1; }
+
 exit $fail

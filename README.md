@@ -51,6 +51,12 @@ rounding, `float` and `double` versions), `fenv.h`, `errno.h`, `ctype.h`, exact 
 Limits: `long double` has only a few helpers (`fabsl`, `copysignl`, `fmodl`, `scalbnl`), AVX is not enabled, FP exceptions
 are masked (division by zero gives inf/NaN, as on most systems), no `complex.h`.
 
+## Fonts and files
+* **Fonts:** FreeType 2.15 with five built-in DejaVu fonts, `qar_font.h` for anti-aliased UTF-8 text in any window (TrueType, OpenType/CFF, WOFF 1).
+  CI checks 762 values (glyph ids, advances, bitmap boxes) against fontTools and against a host build of the same code. Try the "font demo only" entry in the boot menu.
+* **File system:** VFS with an in-memory disk, per-app private directories under `/data/<app-id>`, shared `/tmp`, POSIX-style calls and `stdio`.
+  CI runs 158 checks (2.5 MB files, directories, rename, permissions, two processes sharing files). See `docs/FILESYSTEM.md`. A real disk (FAT32) is next.
+
 ## Window system
 Framebuffer + compositor + window manager + PS/2 keyboard/mouse, with an app API (`os_win_*`, `qar_gfx.h`) and a log window.
 CI injects keyboard and mouse input into QEMU and checks screenshots pixel by pixel (24 checks: typing, focus, raise, drag,

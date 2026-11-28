@@ -29,26 +29,7 @@ void __assert_fail(const char *e, const char *f, int l, const char *fn) {
     fprintf(stderr, "assertion failed: %s (%s:%d, %s)\n", e, f, l, fn); os_exit(134);
 }
 
-/* ---- minimal FILE: stdout/stderr write straight to the console ---- */
-struct qar_stdio_file { int fd; };
-static struct qar_stdio_file f_in = {0}, f_out = {1}, f_err = {2};
-FILE *stdin = &f_in, *stdout = &f_out, *stderr = &f_err;
-size_t fwrite(const void *p, size_t sz, size_t n, FILE *f) {
-    size_t total = sz * n, done = 0; if (f->fd == 0) return 0;
-    while (done < total) { long r = os_write(f->fd, (const char *)p + done, total - done > 4096 ? 4096 : total - done); if (r <= 0) break; done += (size_t)r; }
-    return sz ? done / sz : 0;
-}
-int fputs(const char *s, FILE *f) { return fwrite(s, 1, strlen(s), f) == strlen(s) ? 1 : EOF; }
-int fputc(int c, FILE *f) { char ch = (char)c; return fwrite(&ch, 1, 1, f) == 1 ? (unsigned char)c : EOF; }
-int putc(int c, FILE *f) { return fputc(c, f); }
-int fflush(FILE *f) { (void)f; return 0; }
-int vfprintf(FILE *f, const char *fmt, va_list ap) {
-    va_list c; va_copy(c, ap); int n = vsnprintf(0, 0, fmt, c); va_end(c);
-    if (n <= 0) return n;
-    char *b = malloc((size_t)n + 1); if (!b) return -1;
-    vsnprintf(b, (size_t)n + 1, fmt, ap); fwrite(b, 1, (size_t)n, f); free(b); return n;
-}
-int fprintf(FILE *f, const char *fmt, ...) { va_list ap; va_start(ap, fmt); int r = vfprintf(f, fmt, ap); va_end(ap); return r; }
+/* FILE and file functions: see fileio.c */
 int sprintf(char *b, const char *fmt, ...) { va_list ap; va_start(ap, fmt); int r = vsnprintf(b, 1 << 30, fmt, ap); va_end(ap); return r; }
 
 /* ---- time: SYS_TIME_UNIX seconds roll over exactly at uptime multiples of 1000 ms, so uptime%1000 is the sub-second part ---- */

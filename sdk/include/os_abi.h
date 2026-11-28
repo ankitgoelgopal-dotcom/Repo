@@ -24,6 +24,16 @@
 #define SYS_SBRK      25  /* sbrk(increment >= 0) -> previous break; grows the heap    */
 #define QAR_EPERM        1
 #define QAR_ENODEV      19
+#define QAR_EACCES      13
+#define QAR_EEXIST      17
+#define QAR_EXDEV       18
+#define QAR_ENOTDIR     20
+#define QAR_EISDIR      21
+#define QAR_EFBIG       27
+#define QAR_ENOSPC      28
+#define QAR_EROFS       30
+#define QAR_ENAMETOOLONG 36
+#define QAR_ENOTEMPTY   39
 #define QAR_ENOENT       2
 #define QAR_EIO          5
 #define QAR_EBADF        9
@@ -84,5 +94,41 @@ enum { QAR_EV_NONE = 0, QAR_EV_KEY_DOWN, QAR_EV_KEY_UP, QAR_EV_MOUSE_MOVE, QAR_E
 #define QAR_KEY_CTRL      0x121
 #define QAR_KEY_ALT       0x122
 #define QAR_KEY_CAPS      0x123
+
+
+/* ---- Files (manifest must list the "storage" capability; see docs/FILESYSTEM.md) ------------------------------
+ * Layout: /data/<app-id> is the app's private directory (relative paths start there, it survives reboots when a disk is
+ * attached); /tmp is shared scratch space (RAM); the rest is read-only. "fs.all" lifts these limits (system tools).      */
+#define SYS_OPEN      40  /* open(path, flags, mode) -> fd                                       */
+#define SYS_FCLOSE    41  /* close(fd)                                                           */
+#define SYS_FREAD     42  /* read(fd, buf, len) -> bytes, 0 = end of file                        */
+#define SYS_FWRITE    43  /* write(fd, buf, len) -> bytes                                        */
+#define SYS_LSEEK     44  /* lseek(fd, offset, whence) -> new offset                             */
+#define SYS_STAT      45  /* stat(path, struct qar_stat *)                                       */
+#define SYS_FSTAT     46  /* fstat(fd, struct qar_stat *)                                        */
+#define SYS_READDIR   47  /* readdir(fd, struct qar_dirent *) -> 1 entry, 0 end                  */
+#define SYS_MKDIR     48  /* mkdir(path, mode)                                                   */
+#define SYS_UNLINK    49  /* unlink(path): remove a file                                         */
+#define SYS_RMDIR     50  /* rmdir(path): remove an empty directory                              */
+#define SYS_RENAME    51  /* rename(old, new)                                                    */
+#define SYS_FTRUNCATE 52  /* ftruncate(fd, size)                                                 */
+#define SYS_FSYNC     53  /* fsync(fd)                                                           */
+#define SYS_STATFS    54  /* statfs(path, struct qar_statfs *)                                   */
+#define QAR_O_RDONLY 0
+#define QAR_O_WRONLY 1
+#define QAR_O_RDWR   2
+#define QAR_O_CREAT  0x40
+#define QAR_O_EXCL   0x80
+#define QAR_O_TRUNC  0x200
+#define QAR_O_APPEND 0x400
+#define QAR_O_DIRECTORY 0x10000
+#define QAR_SEEK_SET 0
+#define QAR_SEEK_CUR 1
+#define QAR_SEEK_END 2
+#define QAR_FT_FILE 1
+#define QAR_FT_DIR  2
+struct qar_stat { uint32_t type, mode; uint64_t size, mtime; };          /* mtime: unix seconds */
+struct qar_dirent { uint32_t type, pad; uint64_t size; char name[256]; };
+struct qar_statfs { uint64_t total, free; };                              /* bytes */
 
 #endif

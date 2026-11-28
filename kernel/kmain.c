@@ -9,12 +9,13 @@
 #include "rtc.h"
 #include "fb.h"
 #include "gui.h"
+#include "vfs.h"
 #include "trusted_key.h"
 
 extern char __kernel_start[], __kernel_end[];
 
 static uint64_t usable_ram;
-#define MAX_MODS 16
+#define MAX_MODS 48
 static struct { uint32_t start, end; char name[48]; } mods[MAX_MODS];
 static int nmods;
 
@@ -66,7 +67,9 @@ static int launch(const char *name, const uint8_t *blob, uint64_t len) {
     if (!as) { kprintf("[qar ] out of memory\n"); return -1; }
     int e = elf_load(as, info.entry_data, info.entry_size, &entry);
     if (e) { kprintf("[qar ] %s: ELF load failed (%d)\n", info.id, e); aspace_destroy(as); return -1; }
-    uint32_t caps = (kstrstr(info.caps, "net.connect") ? CAP_NET : 0) | (kstrstr(info.caps, "gui.window") ? CAP_GUI : 0);
+    uint32_t caps = (kstrstr(info.caps, "net.connect") ? CAP_NET : 0) | (kstrstr(info.caps, "gui.window") ? CAP_GUI : 0) |
+                    (kstrstr(info.caps, "storage") ? CAP_FS : 0) | (kstrstr(info.caps, "fs.all") ? CAP_FSALL | CAP_FS : 0);
+    if (caps & CAP_FS) vfs_make_app_dir(info.id);
     int pid = task_spawn_user(info.id, as, entry, caps);
     if (pid < 0) { aspace_destroy(as); return -1; }
     kprintf("[proc] started %s as pid %d%s\n", info.id, pid, (caps & CAP_NET) ? " (net.connect granted)" : ((caps & CAP_GUI) ? " (gui.window granted)" : ""));
@@ -89,7 +92,7 @@ void kmain(uint64_t mbi_addr, uint64_t magic) {
     pmm_init(mbi_addr);
     for (int i = 0; i < nmods; i++) pmm_reserve(mods[i].start, mods[i].end);
     kprintf("[mem ] frame allocator ready: %lu MiB free\n", (unsigned long)(pmm_free_frames() * 4 / 1024));
-    heap_init(); vmm_init();
+    heap_init(); vmm_init(); vfs_init();
     gdt_init(); idt_init(); fpu_init(); pic_init(); pit_init(TICK_HZ);
     sched_init();
     kprintf("[cpu ] GDT/TSS/IDT loaded, FPU/SSE on, timer at %d Hz\n", TICK_HZ);

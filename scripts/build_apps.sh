@@ -61,6 +61,28 @@ wait
 ( cd "$LX" && find lexbor -name '*.h' -exec cp --parents {} "$SDK/include/" \; )
 ar rcs "$SDK/lib/liblexbor.a" "$SDK"/obj_lxb/*.o; rm -rf "$SDK/obj_lxb"
 
+# FreeType (vendored in third_party/freetype, QAR-OS module list + options): fonts -> libfreetype.a; app-level text API -> libqarfont.a;
+# built-in DejaVu fonts (one object per font, linked only when used) -> libqarfonts.a
+FTD="$ROOT/third_party/freetype"; mkdir -p "$SDK/obj_ft" "$SDK/obj_fonts"
+cp -r "$FTD/include/freetype" "$FTD/include/ft2build.h" "$SDK/include/"
+FFL="$NOHOST -std=gnu11 -O2 -ffreestanding -fno-pic -fno-pie -fno-stack-protector -mno-red-zone -fno-math-errno -ffp-contract=off -w -DFT2_BUILD_LIBRARY -I$SDK/include -I$FTD/src"
+NJ="$(nproc 2>/dev/null || echo 2)"
+for f in base/ftsystem base/ftinit base/ftdebug base/ftbase base/ftbbox base/ftbitmap base/ftglyph base/ftstroke base/ftsynth base/ftgasp base/ftfstype base/ftmm base/fttype1 gzip/ftgzip \
+         truetype/truetype sfnt/sfnt smooth/smooth raster/raster psnames/psmodule cff/cff psaux/psaux pshinter/pshinter; do
+  $CC $FFL -c "$FTD/src/$f.c" -o "$SDK/obj_ft/$(echo $f | tr / _).o" &
+  while [ "$(jobs -r | wc -l)" -ge "$NJ" ]; do sleep 0.05; done
+done
+wait
+ar rcs "$SDK/lib/libfreetype.a" "$SDK"/obj_ft/*.o
+$CC $FFL -I"$ROOT/sdk/include" -c "$ROOT/sdk/font/qar_font.c" -o "$SDK/obj_ft/qar_font.o"
+ar rcs "$SDK/lib/libqarfont.a" "$SDK/obj_ft/qar_font.o"; rm -rf "$SDK/obj_ft"
+for fv in sans:DejaVuSans sans_bold:DejaVuSans-Bold sans_italic:DejaVuSans-Oblique mono:DejaVuSansMono serif:DejaVuSerif; do
+  sym="${fv%%:*}"; file="${fv##*:}"
+  printf '\t.section .rodata\n\t.balign 16\n\t.globl qar_font_%s\n\t.globl qar_font_%s_end\nqar_font_%s:\n\t.incbin "%s/sdk/fonts/%s.ttf"\nqar_font_%s_end:\n\t.byte 0\n\t.section .note.GNU-stack,"",@progbits\n' "$sym" "$sym" "$sym" "$ROOT" "$file" "$sym" > "$SDK/obj_fonts/$sym.S"
+  $CC -c "$SDK/obj_fonts/$sym.S" -o "$SDK/obj_fonts/$sym.o"
+done
+ar rcs "$SDK/lib/libqarfonts.a" "$SDK"/obj_fonts/*.o; cp "$ROOT/sdk/fonts/LICENSE-DejaVu.txt" "$SDK/lib/"; rm -rf "$SDK/obj_fonts"
+
 # libm: musl's math routines (double + float), freestanding, SSE2 hardware floating point. -w silences third-party warnings only.
 MM="$ROOT/third_party/musl-math"
 mkdir -p "$SDK/obj_m"
@@ -108,6 +130,10 @@ stage() {   # stage <name> <manifest> <extra qar-cc args...>
 E="$ROOT/sdk/examples"
 stage hello  "$E/hello/manifest.json" "$E/hello/main.c"
 stage guidemo "$E/guidemo/manifest.json" "$E/guidemo/main.c"
+stage fstest "$E/fstest/manifest.json" "$E/fstest/main.c"
+stage fstest_b "$E/fstest_b/manifest.json" "$E/fstest_b/main.c"
+stage fonttest "$E/fonttest/manifest.json" "$E/fonttest/main.c" -lqarfont -lfreetype -lz -lqarfonts
+stage fontdemo "$E/fontdemo/manifest.json" "$E/fontdemo/main.c" -lqarfont -lfreetype -lz -lqarfonts
 stage crash  "$E/crash/manifest.json" "$E/crash/main.c"
 stage netdemo "$E/netdemo/manifest.json" "$E/netdemo/main.c"
 stage tlsdemo "$E/tlsdemo/manifest.json" "$E/tlsdemo/main.c" -I"$B/tlstest"
@@ -141,7 +167,7 @@ stage htmltest "$E/htmltest/manifest.json" "$E/htmltest/main.c" -DLEXBOR_STATIC 
 sed "s/@T@/a/g" "$E/fputest/manifest.json.in" > "$PKG/fputest_a.json"; sed "s/@T@/b/g" "$E/fputest/manifest.json.in" > "$PKG/fputest_b.json"
 stage fputest_a "$PKG/fputest_a.json" "$E/fputest/main.c" -DTAG='"A"' -DX0=1.5 -DY0=0.5
 stage fputest_b "$PKG/fputest_b.json" "$E/fputest/main.c" -DTAG='"B"' -DX0=2.5 -DY0=3.5
-for n in hello crash netdemo tlsdemo ticker_a ticker_b mathtest jstest ztest pngtest htmltest guidemo fputest_a fputest_b; do python3 "$ROOT/tools/qar.py" pack "$PKG/$n" "$APPS/$n.qar" --key "$KEYS/dev.key" >/dev/null; done
+for n in hello crash netdemo tlsdemo ticker_a ticker_b mathtest jstest ztest pngtest htmltest guidemo fstest fstest_b fonttest fontdemo fputest_a fputest_b; do python3 "$ROOT/tools/qar.py" pack "$PKG/$n" "$APPS/$n.qar" --key "$KEYS/dev.key" >/dev/null; done
 
 # security demos: one tampered package and one signed by an untrusted key. The kernel must reject both.
 python3 "$ROOT/tools/qar.py" pack "$PKG/hello" "$APPS/untrusted.qar" --key "$KEYS/other.key" >/dev/null

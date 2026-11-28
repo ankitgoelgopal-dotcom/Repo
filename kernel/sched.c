@@ -2,6 +2,7 @@
 #include "cpu.h"
 #include "sched.h"
 #include "gui.h"
+#include "vfs.h"
 #include "mem.h"
 #include "net.h"
 
@@ -11,6 +12,7 @@ struct task {
     int pid, state, code; char name[32];
     uint64_t sp, wake, entry; uint8_t *kstack; struct aspace *as;
     uint32_t caps; int fds[8]; uint64_t brk;
+    void *vfs;                                       /* open files (vfs.c) */
     void (*kfn)(void); int is_kernel;                /* kernel threads run kfn in ring 0 (e.g. the window system) */
 };
 #define MAX_TASKS 32
@@ -22,6 +24,9 @@ static int next_pid = 1;
 int current_pid(void) { return cur ? cur->pid : 0; }
 struct aspace *current_aspace(void) { return cur ? cur->as : 0; }
 uint32_t current_caps(void) { return cur ? cur->caps : 0; }
+void *current_vfs(void) { return cur ? cur->vfs : 0; }
+void current_vfs_set(void *p) { if (cur) cur->vfs = p; }
+const char *current_name(void) { return cur ? cur->name : ""; }
 int *current_fds(void) { return cur->fds; }
 uint64_t *current_brk(void) { return &cur->brk; }
 
@@ -59,6 +64,7 @@ void task_sleep_ticks(uint64_t t) { cli(); cur->wake = ticks + t; cur->state = T
 void task_exit(int code) {
     cli(); cur->code = code;
     for (int i = 0; i < 8; i++) if (cur->fds[i] >= 0) { net_close(cur->fds[i]); cur->fds[i] = -1; }   /* release sockets */
+    vfs_proc_free(cur->vfs); cur->vfs = 0;                                                              /* close its files */
     gui_close_owner(cur->pid);                                                                          /* remove its windows */
     cur->state = T_ZOMBIE;
     kprintf("[proc] pid %d (%s) exited with code %d\n", cur->pid, cur->name, code);

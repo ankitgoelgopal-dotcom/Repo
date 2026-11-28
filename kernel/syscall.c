@@ -7,6 +7,7 @@
 #include "mm.h"
 #include "rtc.h"
 #include "gui.h"
+#include "vfs.h"
 
 static int fd_to_sock(uint64_t fd) {
     int *t = current_fds();
@@ -84,6 +85,9 @@ long syscall_dispatch(struct regs *r) {
         return net_syscall(r->rax, a, b, c);
     case SYS_SCREEN_INFO: case SYS_WIN_CREATE: case SYS_WIN_DESTROY: case SYS_WIN_PRESENT: case SYS_WIN_POLL: case SYS_WIN_TITLE:
         return gui_syscall(r->rax, a, b, c, r->r10);
+    case SYS_OPEN: case SYS_FCLOSE: case SYS_FREAD: case SYS_FWRITE: case SYS_LSEEK: case SYS_STAT: case SYS_FSTAT: case SYS_READDIR:
+    case SYS_MKDIR: case SYS_UNLINK: case SYS_RMDIR: case SYS_RENAME: case SYS_FTRUNCATE: case SYS_FSYNC: case SYS_STATFS:
+        return vfs_syscall(r->rax, a, b, c, r->r10);
     default:            return -QAR_ENOSYS;
     }
 }

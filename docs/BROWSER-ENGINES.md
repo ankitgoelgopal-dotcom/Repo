@@ -26,7 +26,7 @@ full engine, and the engine needs everything in section 2.
 |---|---|---|
 | Threads | pthreads, mutex/condvar, **futex**, thread-local storage (`%fs`), atomics, SMP scheduling | **missing** (one thread per process, one CPU) |
 | Memory | `mmap`/`munmap`/`mprotect`, lazy (demand) paging, guard pages, large 64-bit address space, JIT needs W^X remap | partial: `sbrk` heap only, 256 MB user window |
-| Files | VFS, POSIX `open/read/write/stat/readdir`, rename, temp files, `mmap` of files, a real disk file system | **missing** (modules are loaded from the ISO only) |
+| Files | VFS, POSIX `open/read/write/stat/readdir`, rename, temp files, `mmap` of files, a real disk file system | partial: VFS, RAM disk and POSIX-style calls work (docs/FILESYSTEM.md); missing: disk file system, `mmap` of files |
 | IPC | pipes, Unix domain sockets, `socketpair`, shared memory, `eventfd`, fd passing (multi-process browsers) | **missing** (capability IPC is planned) |
 | Event loop | `poll`/`epoll`/`select`, non-blocking sockets, timers | **missing** (sockets block with timeouts) |
 | Processes | `fork`/`exec` or `posix_spawn`, signals, exit status, process sandboxing | partial: spawn from `.qar`, kill on fault; no signals |
@@ -34,7 +34,7 @@ full engine, and the engine needs everything in section 2.
 | Time | monotonic + wall clock, timers, time zones | partial: RTC wall clock, uptime; no time zones |
 | Graphics | framebuffer, compositor, window system, shared surfaces, vsync; GPU (Vulkan/GL) or a fast software rasterizer (Skia CPU) | partial: **framebuffer, compositor and window system work** (docs/WINDOW-SYSTEM.md); missing: shared-memory surfaces, vsync, GPU, a rasterizer |
 | Input | keyboard, mouse, touch, scroll, IME, clipboard | partial: PS/2 keyboard, mouse and wheel work; missing: USB HID, touch, IME, clipboard |
-| Fonts/text | FreeType, HarfBuzz (shaping), fontconfig or a font loader, ICU (Unicode, bidi, line breaking) | **missing** |
+| Fonts/text | FreeType, HarfBuzz (shaping), fontconfig or a font loader, ICU (Unicode, bidi, line breaking) | partial: **FreeType + built-in fonts work**; missing: HarfBuzz shaping, ICU, font discovery |
 | Media | image codecs (PNG done; JPEG, WebP, AVIF, GIF), audio/video codecs, audio output | partial: PNG, zlib |
 | Compression | gzip/deflate, Brotli, zstd | partial: zlib; **missing**: Brotli, zstd |
 | Language runtime | C++17/20 (`libc++`, exceptions, RTTI, `libunwind`), STL; Rust `std` for Servo | **missing** (C only; no C++ runtime) |

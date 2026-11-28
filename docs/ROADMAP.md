@@ -15,6 +15,8 @@ Each phase must boot and pass `scripts/test_qemu.sh` in CI before the next begin
 | 7b | TLS 1.2 client (Mbed TLS), certificate + host-name verification, RTC, entropy pool, `sbrk` heap | **done** (TLS 1.3 not supported) |
 | 8b | Floating point: SSE2/x87 enabled, per-task FXSAVE state, SDK `libm` (musl), exact `printf %f/%e/%g`, `strtod`, `fenv.h` | **done** |
 | 6b | Framebuffer, software compositor, window manager, PS/2 keyboard + mouse, window API for apps | **done** (USB HID and GPU drivers later) |
+| 5 | VFS + RAM disk, per-app storage, POSIX-style file API | **done** (disk file system next) |
+| 9a | FreeType + built-in fonts for windows | **done** |
 | 9 | Browser | |
 | 10 | Bluetooth HCI; Wi-Fi interface and stubs | |
 

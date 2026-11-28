@@ -3,7 +3,7 @@
 /* First-fit kernel heap with block splitting and forward coalescing. */
 struct blk { size_t size; int free; struct blk *next; } __attribute__((aligned(16)));   /* 32 bytes: payloads stay 16-byte aligned (FXSAVE needs it) */
 static struct blk *head;
-#define HEAP_FRAMES 1024                  /* 4 MiB */
+#define HEAP_FRAMES 4096                  /* 16 MiB */
 void heap_init(void) {
     uint64_t base = pmm_alloc_contig(HEAP_FRAMES);
     if (!base) kpanic("heap: out of memory");

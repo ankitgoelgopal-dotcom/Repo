@@ -55,7 +55,8 @@ are masked (division by zero gives inf/NaN, as on most systems), no `complex.h`.
 * **Fonts:** FreeType 2.15 with five built-in DejaVu fonts, `qar_font.h` for anti-aliased UTF-8 text in any window (TrueType, OpenType/CFF, WOFF 1).
   CI checks 762 values (glyph ids, advances, bitmap boxes) against fontTools and against a host build of the same code. Try the "font demo only" entry in the boot menu.
 * **File system:** VFS with an in-memory disk, per-app private directories under `/data/<app-id>`, shared `/tmp`, POSIX-style calls and `stdio`.
-  CI runs 158 checks (2.5 MB files, directories, rename, permissions, two processes sharing files). See `docs/FILESYSTEM.md`. A real disk (FAT32) is next.
+  CI runs 158 checks on the RAM disk (2.5 MB files, directories, rename, permissions, two processes sharing files).
+* **Disk:** ATA PIO driver + FAT32 (long names, directories, write-through, FSInfo) mounted at `/data`, so files survive reboots. CI boots with a 64 MB FAT32 image seeded by mtools, runs the same file tests plus disk checks (192 in total), requires `fsck.fat -n` to exit 0 and checks a second boot sees the first boot's file. See `docs/FILESYSTEM.md`.
 
 ## Window system
 Framebuffer + compositor + window manager + PS/2 keyboard/mouse, with an app API (`os_win_*`, `qar_gfx.h`) and a log window.
@@ -82,7 +83,7 @@ See `docs/APP-STORE.md`. The signed store index and its builder exist; the in-OS
 
 ## Build locally (Ubuntu/Debian)
 ```
-sudo apt install gcc binutils make nasm xorriso grub-pc-bin grub-common mtools qemu-system-x86 python3-cryptography
+sudo apt install gcc binutils make nasm xorriso grub-pc-bin grub-common mtools dosfstools qemu-system-x86 python3-cryptography
 make iso          # -> build/qaros.iso
 make test         # boots in headless QEMU and checks the serial log
 make hosttest     # cross-checks the in-OS verifier against the Python packer

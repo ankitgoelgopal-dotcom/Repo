@@ -37,6 +37,7 @@ int  vfs_mount(const char *path, struct vnode *root);      /* path must be an ex
 int  vfs_mkdir_kernel(const char *path);                   /* no permission checks (kernel use) */
 void vfs_make_app_dir(const char *app_name);               /* /data/<app> for apps with storage rights */
 struct vnode *ramfs_new_root(void);
+struct vnode *fat32_mount(void);                           /* FAT32 on the primary ATA disk (whole disk or first FAT32 MBR partition); NULL if none */
 void vfs_proc_free(void *proc);                            /* close every file of an exiting process */
 long vfs_syscall(uint64_t n, uint64_t a, uint64_t b, uint64_t c, uint64_t d);
 #endif

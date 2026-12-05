@@ -31,5 +31,6 @@ void kpanic(const char *msg) __attribute__((noreturn));
 size_t kstrlen(const char *s);
 int    kstrncmp(const char *a, const char *b, size_t n);
 const char *kstrstr(const char *h, const char *n);
+const char *kstrchr(const char *s, char c);
 
 #endif

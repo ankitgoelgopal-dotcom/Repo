@@ -53,6 +53,10 @@ int kstrncmp(const char *a, const char *b, size_t n) {
     for (; n; n--, a++, b++) { if (*a != *b) return (unsigned char)*a - (unsigned char)*b; if (!*a) break; }
     return 0;
 }
+const char *kstrchr(const char *s, char c) {
+    for (; *s; s++) if (*s == c) return s;
+    return 0;
+}
 const char *kstrstr(const char *h, const char *n) {
     size_t nl = kstrlen(n);
     if (!nl) return h;

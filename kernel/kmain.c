@@ -10,6 +10,7 @@
 #include "fb.h"
 #include "gui.h"
 #include "vfs.h"
+#include "ata.h"
 #include "trusted_key.h"
 
 extern char __kernel_start[], __kernel_end[];
@@ -96,6 +97,11 @@ void kmain(uint64_t mbi_addr, uint64_t magic) {
     gdt_init(); idt_init(); fpu_init(); pic_init(); pit_init(TICK_HZ);
     sched_init();
     kprintf("[cpu ] GDT/TSS/IDT loaded, FPU/SSE on, timer at %d Hz\n", TICK_HZ);
+    if (ata_init() == 0) {                         /* disk: FAT32 on the primary master replaces the RAM /data */
+        struct vnode *dr = fat32_mount();
+        if (dr && vfs_mount("/data", dr) == 0) kprintf("[fs  ] /data is on the disk and survives reboots\n");
+        else kprintf("[fs  ] disk found but it is not FAT32; /data stays in RAM\n");
+    } else kprintf("[fs  ] no disk; /data is in RAM and is lost at reboot\n");
     kprintf("QAR-OS: BOOT OK\n");
     net_init();
     entropy_init();

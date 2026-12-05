@@ -126,12 +126,78 @@ static void suite(void) {
     CHECK(rmdir(P("t")) == 0, "test tree removed cleanly");
 }
 
+
+/* ---- checks that only make sense on the FAT32 disk: files seeded by the host (mtools), name handling ---- */
+static int has_entry(const char *dir, const char *want) {
+    DIR *dp = opendir(dir); int found = 0; if (!dp) return 0;
+    struct dirent *e; while ((e = readdir(dp))) if (!strcmp(e->d_name, want)) found = 1;
+    closedir(dp); return found;
+}
+static void disk_suite(void) {
+    char buf[256]; struct stat st; const char *seeded = "seeded from the host\n";
+    label = "disk";
+    struct qar_statfs sf; os_syscall(SYS_STATFS, (long)"/data", (long)&sf, 0);
+    CHECK(sf.total > 60000000ul && sf.total < 70000000ul, "/data is the 64 MB disk, not the RAM disk");
+    /* files made by the host with mtools */
+    CHECK(slurp("SHORT.TXT", buf, sizeof buf) == 21 && !strcmp(buf, seeded), "host-seeded SHORT.TXT reads back");
+    CHECK(slurp("Seeded Long File Name.txt", buf, sizeof buf) == 21 && !strcmp(buf, seeded), "host-seeded long file name reads back");
+    CHECK(slurp("short.txt", buf, sizeof buf) == 21, "case-insensitive: short.txt finds SHORT.TXT");
+    CHECK(slurp("SEEDED LONG FILE NAME.TXT", buf, sizeof buf) == 21 && slurp("seeded long file name.txt", buf, sizeof buf) == 21, "case-insensitive long name (upper and lower)");
+    CHECK(slurp("SEEDED~1.TXT", buf, sizeof buf) == 21, "the 8.3 alias SEEDED~1.TXT opens the long-named file");
+    CHECK(has_entry(".", "SHORT.TXT") && has_entry(".", "Seeded Long File Name.txt"), "readdir shows the stored spelling of host-seeded names");
+    CHECK(stat("Seeded Long File Name.txt", &st) == 0 && st.st_size == 21 && st.st_mtime > 1700000000, "stat of a seeded file: size 21, plausible time");
+    FAILS(open("SHORT.TXT", O_RDWR | O_CREAT | O_EXCL), EEXIST, "O_EXCL with another spelling of an existing name -> EEXIST");
+    /* special names created by the OS */
+    static const char *names[] = { "with some spaces.txt", "dots.in.the.name.txt", ".hidden", "no-extension", "UPPER.TXT", "MiXeD.TxT", "lower.txt", "a.b",
+        "na\xc3\xafve caf\xc3\xa9.txt", "\xd0\x9f\xd1\x80\xd0\xb8\xd0\xb2\xd0\xb5\xd1\x82 \xd0\xbc\xd0\xb8\xd1\x80.txt", "\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e.txt", "emoji \xf0\x9f\x98\x80.txt", "x+y,z;w=[1].txt", "very long name with many many characters in it to need several entries.dat" };
+    int nn = (int)(sizeof names / sizeof *names), okc = 0, okr = 0, okl = 0;
+    for (int i = 0; i < nn; i++) {
+        char c[64]; snprintf(c, sizeof c, "content %d", i); if (put(names[i], c) == 0) okc++;
+        char r[64]; if (slurp(names[i], r, sizeof r) > 0 && !strcmp(r, c)) okr++;
+        if (has_entry(".", names[i])) okl++;
+    }
+    CHECK(okc == nn, "create files with spaces, dots, Unicode, symbols and long names"); CHECK(okr == nn, "all of them read back by name");
+    CHECK(okl == nn, "readdir returns each name exactly as written (UTF-8 round trip)");
+    CHECK(slurp("NA\xc3\x8fVE CAF\xc3\x89.TXT", buf, sizeof buf) > 0, "case-insensitive Latin-1 (NA\xc3\x8fVE CAF\xc3\x89.TXT)");
+    CHECK(slurp("\xd0\x9f\xd0\xa0\xd0\x98\xd0\x92\xd0\x95\xd0\xa2 \xd0\x9c\xd0\x98\xd0\xa0.TXT", buf, sizeof buf) > 0, "case-insensitive Cyrillic");
+    CHECK(slurp("WITH SOME SPACES.TXT", buf, sizeof buf) > 0 && slurp("upper.txt", buf, sizeof buf) > 0 && slurp("MIXED.TXT", buf, sizeof buf) > 0, "case-insensitive ASCII names");
+    FAILS(open("WITH Some Spaces.txt", O_RDWR | O_CREAT | O_EXCL), EEXIST, "other spelling of an existing long name -> EEXIST");
+    FAILS(open("bad:name.txt", O_WRONLY | O_CREAT), EINVAL, "':' in a name -> EINVAL"); FAILS(open("what?.txt", O_WRONLY | O_CREAT), EINVAL, "'?' in a name -> EINVAL");
+    FAILS(open("trailing.", O_WRONLY | O_CREAT), EINVAL, "trailing dot -> EINVAL"); FAILS(open("trailing ", O_WRONLY | O_CREAT), EINVAL, "trailing space -> EINVAL");
+    FAILS(open("bad\xff" "utf8", O_WRONLY | O_CREAT), EINVAL, "invalid UTF-8 -> EINVAL");
+    /* case-only rename, rename between short and long names, rename of a seeded file */
+    CHECK(rename("lower.txt", "LOWER.TXT") == 0 && has_entry(".", "LOWER.TXT") && !has_entry(".", "lower.txt") && slurp("lower.txt", buf, sizeof buf) > 0, "case-only rename changes the stored spelling");
+    CHECK(rename("a.b", "now a much longer name.b") == 0 && slurp("now a much longer name.b", buf, sizeof buf) > 0 && stat("a.b", &st) < 0, "short name -> long name");
+    CHECK(rename("now a much longer name.b", "a.b") == 0 && slurp("a.b", buf, sizeof buf) > 0, "long name -> short name");
+    CHECK(rename("SHORT.TXT", "Moved Short.txt") == 0 && slurp("moved short.txt", buf, sizeof buf) == 21 && stat("SHORT.TXT", &st) < 0, "rename of a seeded file");
+    CHECK(rename("Moved Short.txt", "SHORT.TXT") == 0 && slurp("SHORT.TXT", buf, sizeof buf) == 21, "and back");
+    /* a directory with a long name, nested, listed */
+    CHECK(mkdir("Sub Directory \xc3\xa9", 0755) == 0 && put("sub directory \xc3\x89/inner file.txt", "inner") == 0 && slurp("SUB DIRECTORY \xc3\x89/INNER FILE.TXT", buf, sizeof buf) == 5, "long-named directory, file inside, found case-insensitively");
+    unlink("Sub Directory \xc3\xa9/inner file.txt"); CHECK(rmdir("SUB DIRECTORY \xc3\x89") == 0, "rmdir by another spelling");
+    /* many entries with long names: the directory grows over several clusters, then shrinks again */
+    int made = 0; for (int i = 0; i < 120; i++) { char n2[96]; snprintf(n2, sizeof n2, "bulk file number %03d with a longish name.txt", i); if (put(n2, "b") == 0) made++; }
+    CHECK(made == 120, "120 long-named files (directory grows)");
+    int cnt = 0; { DIR *dp = opendir("."); struct dirent *e; if (dp) { while ((e = readdir(dp))) if (!strncmp(e->d_name, "bulk file number ", 17)) cnt++; closedir(dp); } }
+    CHECK(cnt == 120, "readdir sees all 120");
+    int gone = 0; for (int i = 0; i < 120; i++) { char n2[96]; snprintf(n2, sizeof n2, "bulk file number %03d with a longish name.txt", i); if (unlink(n2) == 0) gone++; }
+    CHECK(gone == 120, "all 120 removed");
+    for (int i = 0; i < nn; i++) unlink(names[i]);
+    int left = 0; for (int i = 0; i < nn; i++) if (has_entry(".", names[i])) left++;
+    CHECK(left == 0 && has_entry(".", "SHORT.TXT"), "cleanup removed only our files; seeded files remain");
+    /* free space accounting: write and delete 1 MB, the free space returns */
+    struct qar_statfs a, b; os_syscall(SYS_STATFS, (long)"/data", (long)&a, 0);
+    { int fd = open("space.bin", O_RDWR | O_CREAT); char *blk = calloc(1, 65536); for (int i = 0; i < 16; i++) write(fd, blk, 65536); free(blk); close(fd); }
+    os_syscall(SYS_STATFS, (long)"/data", (long)&b, 0); CHECK(a.free - b.free >= 1048576 && a.free - b.free < 1048576 + 8192, "1 MB file takes 1 MB of free space");
+    unlink("space.bin"); os_syscall(SYS_STATFS, (long)"/data", (long)&b, 0); CHECK(b.free == a.free, "unlink gives all of it back");
+}
+
 int main(void) {
     printf("FSTEST start\n");
     /* persistence: a file written by the previous boot (only survives with a disk) */
     { char b[64]; int n = slurp("persist.txt", b, sizeof b); if (n > 0) printf("FSTEST persisted: %s\n", b); else printf("FSTEST persisted: none\n"); }
     label = "home (relative paths)"; snprintf(base, sizeof base, ".");
     suite();
+    { struct stat sst; if (stat("SHORT.TXT", &sst) == 0) disk_suite(); }       /* only when the host seeded a disk */
     label = "/tmp"; snprintf(base, sizeof base, "/tmp/fst"); mkdir("/tmp/fst", 0755);
     suite(); rmdir("/tmp/fst");
     label = "misc"; struct stat st; char buf[256];

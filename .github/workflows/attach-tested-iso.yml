@@ -1,0 +1,19 @@
+name: Attach tested ISO
+on:
+  push:
+    branches: [tested-iso]
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v0.2-fat32
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace the ISO on the release with the one that was tested in QEMU
+        run: |
+          gh release download "$TAG" -p qar-os-data-disk.zip
+          sha256sum qar-os-fat32.iso qar-os-data-disk.zip | tee SHA256SUMS.txt
+          gh release upload "$TAG" qar-os-fat32.iso SHA256SUMS.txt --clobber

@@ -1,0 +1,56 @@
+name: Release assets
+
+# When a release is published (or this workflow is run by hand with a tag), build the ISO and a ready-to-use
+# FAT32 disk image and attach both to that release, so people can download and try QAR-OS.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the files to"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  assets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc binutils make nasm xorriso grub-pc-bin grub-common mtools dosfstools \
+            python3 python3-cryptography python3-pil python3-fonttools
+
+      - name: Build the ISO
+        run: make iso
+
+      - name: Make the FAT32 disk image (64 MB, 1 sector per cluster, seeded for the fstest disk checks)
+        run: |
+          export MTOOLS_SKIP_CHECK=1
+          mkdir -p dist
+          truncate -s 64M dist/qar-data.img
+          mkfs.fat -F 32 -s 1 -n QARDATA dist/qar-data.img
+          printf 'seeded from the host\n' > seed.txt
+          mmd -i dist/qar-data.img ::/org.qar.fstest
+          mcopy -i dist/qar-data.img seed.txt ::/org.qar.fstest/SHORT.TXT
+          mcopy -i dist/qar-data.img seed.txt "::/org.qar.fstest/Seeded Long File Name.txt"
+          fsck.fat -n dist/qar-data.img
+          cp build/qaros.iso dist/qar-os-fat32.iso
+          (cd dist && zip -q qar-os-data-disk.zip qar-data.img && rm qar-data.img)
+          (cd dist && sha256sum qar-os-fat32.iso qar-os-data-disk.zip > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Attach to the release
+        run: gh release upload "$TAG" dist/qar-os-fat32.iso dist/qar-os-data-disk.zip dist/SHA256SUMS.txt --clobber
